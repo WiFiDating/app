@@ -1,0 +1,44 @@
+name: Messlabor APK
+
+# Baut die Mess-App (Debug-APK, nur für eigene Testhandys).
+#  • Bei jedem Push auf main oder messapp und per Hand: APK als Artefakt.
+#  • Per Hand mit "release" = ja: zusätzlich ein GitHub-Release mit der APK zum direkten Herunterladen.
+on:
+  push:
+    branches: [main, messapp]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release mit APK anlegen (ja/nein)"
+        default: "nein"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: APK bauen
+        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: APK umbenennen
+        run: cp app/build/outputs/apk/debug/app-debug.apk WiFiDating-Messlabor.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiFiDating-Messlabor
+          path: WiFiDating-Messlabor.apk
+      - name: Release anlegen
+        if: github.event.inputs.release == 'ja'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="messlabor-${{ github.run_number }}"
+          gh release create "$TAG" WiFiDating-Messlabor.apk --title "Messlabor Build ${{ github.run_number }}" --notes "Debug-APK für Testhandys. Nur lokal, keine Weitergabe von Daten." --prerelease
