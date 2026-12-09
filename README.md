@@ -1,29 +1,9 @@
-# WiFiDating
+# WiFiDating – App
 
-Offline-Dating für Menschen in der Nähe. Android, Bluetooth LE.
-
-## Prinzipien
-
-- **Kein Internet.** Die App hat keine `INTERNET`-Berechtigung.
-- **Kein Standort.** Bluetooth wird mit `neverForLocation` genutzt.
-- **Nichts auf der Platte.** Chats und Sitzung leben nur im Arbeitsspeicher.
-- **Keine Backups.** `allowBackup=false`, Extraktionsregeln schließen alles aus.
-- **Keine Screenshots** im Release-Build (`FLAG_SECURE`).
-- Große Schrift: alle Texte mindestens 22 sp.
+Native Android-App (Wi-Fi Direct, Handy zu Handy, lokal). Konzept und Plan: siehe Projekt-Daten (Workplan) und die Simulation unter `wifidating.github.io/labor/`.
 
 ## Stand
 
-Gerüst mit drei Bildschirmen (Start, Radar, Chat) plus Rechtliches.
-Bluetooth, Verschlüsselung und das "Ich bin's"-Profil im Keystore folgen.
-Im Debug-Build erscheint eine Demo-Person, damit der Ablauf sichtbar ist.
+Die alte Version (Bluetooth-LE-Gerüst mit Demo-Daten) ist entfernt. Sie passte nicht mehr zum Konzept (feste Zonen, Wi-Fi Direct, Standort für die Zonenerkennung). Sie bleibt in der Git-Historie (Commit ac6a5f9).
 
-## Bauen
-
-GitHub Actions baut bei jedem Push die APK (Artifact `WiFiDating-apk`).
-Ein Release mit Tag `v0.1.0` hängt die APK zusätzlich an das Release an:
-
-`https://github.com/WiFiDating/app/releases/latest/download/WiFiDating.apk`
-
-## Lizenz
-
-Noch festzulegen.
+Als Nächstes: Messapp für Reichweite, Akku und Hintergrundbetrieb (Phase 2), danach M1 (Projektgerüst).
