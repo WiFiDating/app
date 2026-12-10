@@ -70,6 +70,8 @@ class MeasureService : Service() {
         @Volatile var peers = 0
         @Volatile var bleSeen = 0
         @Volatile var status = ""
+        @Volatile var lastMark = ""
+        @Volatile var lastMarkAt = 0L
         /** Parameter des laufenden Tests, damit die Oberfläche sie nach erneutem Öffnen anzeigen und sperren kann */
         @Volatile var pInterval = 10
         @Volatile var pP2p = true
@@ -116,7 +118,11 @@ class MeasureService : Service() {
         when (intent?.action) {
             A_START -> start(intent)
             A_STOP -> stopAll()
-            A_MARK -> Logger.log("mark") { put("label", intent.getStringExtra("label") ?: "") }
+            A_MARK -> {
+                val l = intent.getStringExtra("label") ?: ""
+                Logger.log("mark") { put("label", l) }
+                lastMark = l; lastMarkAt = System.currentTimeMillis()
+            }
             A_CONNECT -> connectFirstPeer()
             else -> if (!running) stopSelf()
         }
@@ -161,7 +167,7 @@ class MeasureService : Service() {
         }
         running = true
         startedAt = System.currentTimeMillis()
-        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0; hist.clear()
+        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0; hist.clear(); lastMark = ""; lastMarkAt = 0L
         startBatt = battLevel()
         lastUp = SystemClock.elapsedRealtime()
         lastSelf = ""

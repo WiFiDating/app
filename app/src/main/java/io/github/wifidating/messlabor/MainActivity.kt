@@ -127,6 +127,10 @@ class MainActivity : Activity() {
             val min = (System.currentTimeMillis() - MeasureService.startedAt) / 60000
             sb.append("Dauer $min Min · Akku ${MeasureService.startBatt}% → jetzt\n")
             sb.append(MeasureService.status).append("\n")
+            if (MeasureService.lastMarkAt > 0) {
+                val ago = (System.currentTimeMillis() - MeasureService.lastMarkAt) / 60000
+                sb.append("Letzter Marker: ").append(MeasureService.lastMark.ifBlank { "(ohne Text)" }).append(if (ago < 1) " (gerade eben)\n" else " (vor $ago Min)\n")
+            }
         }
         sb.append("Protokoll: ${Logger.count} Einträge\n")
         sb.append("Akku-Optimierung: ").append(if (pm.isIgnoringBatteryOptimizations(packageName)) "aus für diese App" else "an (Standard)")
