@@ -127,6 +127,10 @@ class MainActivity : Activity() {
             val min = (System.currentTimeMillis() - MeasureService.startedAt) / 60000
             sb.append("Dauer $min Min · Akku ${MeasureService.startBatt}% → jetzt\n")
             sb.append(MeasureService.status).append("\n")
+            if (MeasureService.peakAt > 0) {
+                val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(MeasureService.peakAt))
+                sb.append("Stromspitze: ${MeasureService.peakMa} mA um $t\n")
+            }
             if (MeasureService.lastMarkAt > 0) {
                 val ago = (System.currentTimeMillis() - MeasureService.lastMarkAt) / 60000
                 sb.append("Letzter Marker: ").append(MeasureService.lastMark.ifBlank { "(ohne Text)" }).append(if (ago < 1) " (gerade eben)\n" else " (vor $ago Min)\n")
