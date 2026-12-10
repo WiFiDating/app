@@ -21,6 +21,9 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.location.LocationManager
 import android.net.wifi.WifiManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
@@ -71,6 +74,8 @@ class MeasureService : Service() {
         @Volatile var bleSeen = 0
         @Volatile var status = ""
         @Volatile var lastMark = ""
+        @Volatile var peakMa = 0
+        @Volatile var peakAt = 0L
         @Volatile var lastMarkAt = 0L
         /** Parameter des laufenden Tests, damit die Oberfläche sie nach erneutem Öffnen anzeigen und sperren kann */
         @Volatile var pInterval = 10
@@ -99,7 +104,37 @@ class MeasureService : Service() {
     private var connectT0 = 0L
     @Volatile private var tcpBusy = false
 
+    private var netCb: ConnectivityManager.NetworkCallback? = null
+
+    /** Protokolliert Netzwechsel (WLAN/Mobil, geprüft, Anmeldeseite, Signal). Keine Namen, keine Adressen. */
+    private fun startNetLog() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(n: Network, c: NetworkCapabilities) {
+                Logger.log("net") {
+                    put("wifi", c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+                    put("cell", c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+                    put("validated", c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                    put("captive", c.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL))
+                    put("internet", c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+                    if (Build.VERSION.SDK_INT >= 29) put("signal", c.signalStrength)
+                    put("down_kbps", c.linkDownstreamBandwidthKbps)
+                }
+            }
+            override fun onLost(n: Network) { Logger.log("net_lost") }
+        }
+        try { cm.registerDefaultNetworkCallback(cb); netCb = cb } catch (e: Exception) { Logger.log("net_err") { put("msg", e.toString()) } }
+    }
+
+    private fun stopNetLog() {
+        val cb = netCb ?: return
+        try { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } catch (e: Exception) { }
+        netCb = null
+    }
+
     private val bleAcc = HashMap<String, MutableList<Int>>()
+    @Volatile private var bleStarted = false
+    private var bleErrLogged = false
     private var advCb: AdvertiseCallback? = null
     private var scanCb: ScanCallback? = null
 
@@ -167,7 +202,7 @@ class MeasureService : Service() {
         }
         running = true
         startedAt = System.currentTimeMillis()
-        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0; hist.clear(); lastMark = ""; lastMarkAt = 0L
+        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0; hist.clear(); lastMark = ""; lastMarkAt = 0L; peakMa = 0; peakAt = 0L; bleStarted = false
         startBatt = battLevel()
         lastUp = SystemClock.elapsedRealtime()
         lastSelf = ""
@@ -193,6 +228,7 @@ class MeasureService : Service() {
 
         if (useP2p) initP2p()
         if (useBle) startBle()
+        startNetLog()
         h.post(tick)
     }
 
@@ -270,6 +306,9 @@ class MeasureService : Service() {
         }
         hist.add(floatArrayOf((System.currentTimeMillis() - startedAt) / 1000f, battLevel().toFloat(), Math.abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)) / 1000f))
         if (hist.size > 2000) hist.removeAt(0)
+        val curMa = (Math.abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)) / 1000)
+        if (curMa > peakMa && curMa < 100000) { peakMa = curMa; peakAt = System.currentTimeMillis() }
+        if (useBle && !bleStarted) startBle()
         status = "Takt $ticks · Akku ${battLevel()}% · Peers $peers · BLE $bleSeen"
     }
 
@@ -473,7 +512,12 @@ class MeasureService : Service() {
 
     private fun startBle() {
         val bt = getSystemService(BluetoothManager::class.java)?.adapter
-        if (bt == null || !bt.isEnabled) { Logger.log("ble_err") { put("msg", "Bluetooth aus oder nicht vorhanden") }; return }
+        if (bt == null || !bt.isEnabled) {
+            if (!bleErrLogged) { bleErrLogged = true; Logger.log("ble_err") { put("msg", "Bluetooth aus oder nicht vorhanden (neuer Versuch bei jedem Takt)") } }
+            return
+        }
+        if (bleErrLogged) { bleErrLogged = false; Logger.log("ble_late_start") { put("msg", "Bluetooth jetzt an, BLE gestartet") } }
+        bleStarted = true
         try {
             val adv = bt.bluetoothLeAdvertiser
             if (adv != null) {
@@ -538,6 +582,7 @@ class MeasureService : Service() {
             try { unregisterReceiver(rx) } catch (e: Exception) { }
             leaveGroup()
             stopBle()
+            stopNetLog()
             wl?.let { if (it.isHeld) it.release() }
             wl = null
             p2p = null; ch = null
