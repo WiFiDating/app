@@ -11,10 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -40,69 +38,52 @@ class MainActivity : Activity() {
 
     private val refresh = object : Runnable {
         override fun run() {
-            tvStatus.text = statusText()
+            tvStatus.text = statusText(); chart.invalidate()
             ui.postDelayed(this, 1000)
         }
     }
 
+    private lateinit var chart: LiveChart
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Logger.init(this)
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
-
-        fun text(t: String, size: Float = 16f, bold: Boolean = false) = TextView(this).apply {
-            text = t; textSize = size
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; setOnClickListener { f() } }
-        fun edit(hint: String, value: String, number: Boolean = false) = EditText(this).apply {
-            this.hint = hint; setText(value); if (number) inputType = InputType.TYPE_CLASS_NUMBER
-        }
-
-        root.addView(text("WiFiDating Messlabor", 22f, true))
-        root.addView(text("Misst Akku, Wi-Fi Direct, BLE und Hintergrundbetrieb. Alles bleibt lokal auf diesem Handy. Auf beiden Testhandys starten."))
+        window.statusBarColor = Ui.BG; window.navigationBarColor = Ui.BG
+        val pad = Ui.dp(this, 16)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad * 2, pad, pad); setBackgroundColor(Ui.BG) }
+        fun text(t: String, size: Float = 16f, bold: Boolean = false, color: Int = Ui.SOFT) = Ui.text(this, t, size, color, bold)
+        fun btn(t: String, primary: Boolean = false, f: () -> Unit) = Ui.button(this, t, primary, f)
+        fun card(vararg v: View) = Ui.card(this).also { c -> v.forEach { c.addView(it) } }
+        fun head(t: String) = text(t, 18f, true, Ui.TXT)
 
         tvStatus = text("", 15f)
-        root.addView(tvStatus)
+        chart = LiveChart(this)
+        etLabel = Ui.edit(this, "Name des Tests (z. B. cafe-bildschirm-aus)", "test1")
+        etInterval = Ui.edit(this, "Takt in Sekunden", "10", true)
+        etMark = Ui.edit(this, "Marker (z. B. 5 m, Wand dazwischen)", "")
+        cbP2p = Ui.check(this, "Wi-Fi Direct Suche", true)
+        cbBle = Ui.check(this, "Bluetooth LE senden und suchen", true)
+        cbBleFast = Ui.check(this, "BLE schnell scannen (mehr Akku)", false)
+        cbWake = Ui.check(this, "Wakelock halten (Vergleichsmessung, mehr Akku)", false)
 
-        root.addView(text("Test", 18f, true))
-        etLabel = edit("Name des Tests (z. B. cafe-bildschirm-aus)", "test1")
-        etInterval = edit("Takt in Sekunden", "10", true)
-        root.addView(etLabel); root.addView(etInterval)
-        cbP2p = CheckBox(this).apply { text = "Wi-Fi Direct Suche"; isChecked = true }
-        cbBle = CheckBox(this).apply { text = "Bluetooth LE senden und suchen"; isChecked = true }
-        cbBleFast = CheckBox(this).apply { text = "BLE schnell scannen (mehr Akku)"; isChecked = false }
-        cbWake = CheckBox(this).apply { text = "Wakelock halten (Vergleichsmessung, mehr Akku)"; isChecked = false }
-        root.addView(cbP2p); root.addView(cbBle); root.addView(cbBleFast); root.addView(cbWake)
-        root.addView(btn("Messung starten") { startMeasure() })
-        root.addView(btn("Messung stoppen") { send(MeasureService.A_STOP) })
+        root.addView(text("WiFiDating Messlabor", 26f, true, Ui.TXT))
+        root.addView(text("Misst Akku, Wi-Fi Direct, BLE und Hintergrundbetrieb. Alles bleibt lokal auf diesem Handy, die App hat keinen Internetzugriff.", 14f, false, Ui.SUB).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 12)) })
 
-        root.addView(text("Marker und Verbindung", 18f, true))
-        etMark = edit("Marker (z. B. 5 m, Wand dazwischen)", "")
-        root.addView(etMark)
-        root.addView(btn("Marker setzen") {
-            send(MeasureService.A_MARK) { putExtra("label", etMark.text.toString()) }
-            toast("Marker gesetzt")
-        })
-        root.addView(text("Verbinden: öffnet eine Wi-Fi-Direct-Verbindung zum ersten gefundenen Handy. Das andere Handy muss die Anfrage bestätigen. Danach läuft ein kurzer Test (10 Pings, 1 MB).", 14f))
-        root.addView(btn("Mit erstem Peer verbinden und testen") { send(MeasureService.A_CONNECT) })
+        root.addView(card(head("Status"), tvStatus, chart))
+        root.addView(card(head("Test"), etLabel, etInterval, cbP2p, cbBle, cbBleFast, cbWake,
+            btn("Messung starten", true) { startMeasure() }, btn("Messung stoppen") { send(MeasureService.A_STOP) }))
+        root.addView(card(head("Marker und Verbindung"), etMark, btn("Marker setzen") {
+            send(MeasureService.A_MARK) { putExtra("label", etMark.text.toString()) }; toast("Marker gesetzt")
+        }, text("Verbinden öffnet Wi-Fi Direct zum ersten gefundenen Handy. Das andere Handy bestätigt. Danach: 10 Pings und 1 MB.", 14f, false, Ui.SUB).apply { setPadding(0, Ui.dp(this@MainActivity, 8), 0, 0) },
+            btn("Mit erstem Peer verbinden und testen") { send(MeasureService.A_CONNECT) }))
+        root.addView(card(head("System"),
+            btn("Akku-Optimierung öffnen") { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+            btn("App-Info (Akku, Berechtigungen)") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }))
+        root.addView(card(head("Messdaten"),
+            btn("Exportieren (Teilen)", true) { export() },
+            btn("Löschen") { if (MeasureService.running) toast("Erst die Messung stoppen") else { Logger.clear(); toast("Gelöscht") } }))
 
-        root.addView(text("System", 18f, true))
-        root.addView(btn("Akku-Optimierung für die App öffnen") {
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        })
-        root.addView(btn("App-Info öffnen (Akku, Berechtigungen)") {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        })
-
-        root.addView(text("Messdaten", 18f, true))
-        root.addView(btn("Messdaten exportieren (Teilen)") { export() })
-        root.addView(btn("Messdaten löschen") {
-            if (MeasureService.running) toast("Erst die Messung stoppen") else { Logger.clear(); toast("Gelöscht") }
-        })
-
-        setContentView(ScrollView(this).apply { addView(root, ViewGroup.LayoutParams(-1, -2)) })
+        setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(root, ViewGroup.LayoutParams(-1, -2)) })
     }
 
     override fun onResume() { super.onResume(); ui.post(refresh) }

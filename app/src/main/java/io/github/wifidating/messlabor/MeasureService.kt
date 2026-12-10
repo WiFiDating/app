@@ -70,6 +70,8 @@ class MeasureService : Service() {
         @Volatile var peers = 0
         @Volatile var bleSeen = 0
         @Volatile var status = ""
+        /** Live-Verlauf für die Kurve: Sekunden seit Start, Akku %, Strom mA */
+        val hist = java.util.concurrent.CopyOnWriteArrayList<FloatArray>()
     }
 
     private val h = Handler(Looper.getMainLooper())
@@ -152,7 +154,7 @@ class MeasureService : Service() {
         }
         running = true
         startedAt = System.currentTimeMillis()
-        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0
+        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0; hist.clear()
         startBatt = battLevel()
         lastUp = SystemClock.elapsedRealtime()
         lastSelf = ""
@@ -253,6 +255,8 @@ class MeasureService : Service() {
                 }
             }
         }
+        hist.add(floatArrayOf((System.currentTimeMillis() - startedAt) / 1000f, battLevel().toFloat(), Math.abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)) / 1000f))
+        if (hist.size > 2000) hist.removeAt(0)
         status = "Takt $ticks · Akku ${battLevel()}% · Peers $peers · BLE $bleSeen"
     }
 
