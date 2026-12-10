@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -38,12 +39,34 @@ class MainActivity : Activity() {
 
     private val refresh = object : Runnable {
         override fun run() {
-            tvStatus.text = statusText(); chart.invalidate()
+            tvStatus.text = statusText(); chart.invalidate(); syncLock()
             ui.postDelayed(this, 1000)
         }
     }
 
     private lateinit var chart: LiveChart
+    private lateinit var btnStart: Button
+    private var locked: Boolean? = null
+    private val prefs by lazy { getSharedPreferences("letzter_test", MODE_PRIVATE) }
+
+    /** Eingaben sperren, solange ein Test läuft. Beim Sperren die Werte des laufenden Tests anzeigen. */
+    private fun syncLock() {
+        val run = MeasureService.running
+        if (run) {
+            etLabel.setText(MeasureService.label); etInterval.setText(MeasureService.pInterval.toString())
+            cbP2p.isChecked = MeasureService.pP2p; cbBle.isChecked = MeasureService.pBle
+            cbBleFast.isChecked = MeasureService.pBleFast; cbWake.isChecked = MeasureService.pWake
+        }
+        if (locked == run) return
+        locked = run
+        for (v in listOf<View>(etLabel, etInterval, cbP2p, cbBle, cbBleFast, cbWake, btnStart)) { v.isEnabled = !run; v.alpha = if (run) 0.4f else 1f }
+    }
+
+    private fun saveParams() {
+        prefs.edit().putString("label", etLabel.text.toString()).putString("interval", etInterval.text.toString())
+            .putBoolean("p2p", cbP2p.isChecked).putBoolean("ble", cbBle.isChecked)
+            .putBoolean("fast", cbBleFast.isChecked).putBoolean("wake", cbWake.isChecked).apply()
+    }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -71,7 +94,7 @@ class MainActivity : Activity() {
 
         root.addView(card(head("Status"), tvStatus, chart))
         root.addView(card(head("Test"), etLabel, etInterval, cbP2p, cbBle, cbBleFast, cbWake,
-            btn("Messung starten", true) { startMeasure() }, btn("Messung stoppen") { send(MeasureService.A_STOP) }))
+            Ui.button(this, "Messung starten", true) { startMeasure() }.also { btnStart = it }, btn("Messung stoppen") { send(MeasureService.A_STOP) }))
         root.addView(card(head("Marker und Verbindung"), etMark, btn("Marker setzen") {
             send(MeasureService.A_MARK) { putExtra("label", etMark.text.toString()) }; toast("Marker gesetzt")
         }, text("Verbinden öffnet Wi-Fi Direct zum ersten gefundenen Handy. Das andere Handy bestätigt. Danach: 10 Pings und 1 MB.", 14f, false, Ui.SUB).apply { setPadding(0, Ui.dp(this@MainActivity, 8), 0, 0) },
@@ -83,6 +106,13 @@ class MainActivity : Activity() {
             btn("Exportieren (Teilen)", true) { export() },
             btn("Löschen") { if (MeasureService.running) toast("Erst die Messung stoppen") else { Logger.clear(); toast("Gelöscht") } }))
 
+        if (!MeasureService.running) {
+            prefs.getString("label", null)?.let { etLabel.setText(it) }
+            prefs.getString("interval", null)?.let { etInterval.setText(it) }
+            cbP2p.isChecked = prefs.getBoolean("p2p", true); cbBle.isChecked = prefs.getBoolean("ble", true)
+            cbBleFast.isChecked = prefs.getBoolean("fast", false); cbWake.isChecked = prefs.getBoolean("wake", false)
+        }
+        syncLock()
         setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(root, ViewGroup.LayoutParams(-1, -2)) })
     }
 
@@ -136,6 +166,7 @@ class MainActivity : Activity() {
         if (MeasureService.running) { toast("Läuft schon"); return }
         val label = etLabel.text.toString().trim().ifEmpty { "test" }
         val interval = etInterval.text.toString().toIntOrNull() ?: 10
+        saveParams()
         send(MeasureService.A_START) {
             putExtra("label", label)
             putExtra("interval", interval)
