@@ -70,6 +70,12 @@ class MeasureService : Service() {
         @Volatile var peers = 0
         @Volatile var bleSeen = 0
         @Volatile var status = ""
+        /** Parameter des laufenden Tests, damit die Oberfläche sie nach erneutem Öffnen anzeigen und sperren kann */
+        @Volatile var pInterval = 10
+        @Volatile var pP2p = true
+        @Volatile var pBle = true
+        @Volatile var pBleFast = false
+        @Volatile var pWake = false
         /** Live-Verlauf für die Kurve: Sekunden seit Start, Akku %, Strom mA */
         val hist = java.util.concurrent.CopyOnWriteArrayList<FloatArray>()
     }
@@ -146,6 +152,7 @@ class MeasureService : Service() {
             else -> ScanSettings.SCAN_MODE_LOW_POWER
         }
         val useWl = i.getBooleanExtra("wakelock", false)
+        pInterval = (intervalMs / 1000).toInt(); pP2p = useP2p; pBle = useBle; pBleFast = ble == "high"; pWake = useWl
 
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
