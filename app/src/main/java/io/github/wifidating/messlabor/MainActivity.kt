@@ -67,7 +67,7 @@ class MainActivity : Activity() {
         cbWake = Ui.check(this, "Wakelock halten (Vergleichsmessung, mehr Akku)", false)
 
         root.addView(text("WiFiDating Messlabor", 26f, true, Ui.TXT))
-        root.addView(text("Misst Akku, Wi-Fi Direct, BLE und Hintergrundbetrieb. Alles bleibt lokal auf diesem Handy, die App hat keinen Internetzugriff.", 14f, false, Ui.SUB).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 12)) })
+        root.addView(text("Misst Akku, Wi-Fi Direct, BLE und Hintergrundbetrieb. Alles bleibt lokal auf diesem Handy. Die App sendet nichts ins Internet, Daten verlassen das Handy nur, wenn du sie selbst exportierst.", 14f, false, Ui.SUB).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 12)) })
 
         root.addView(card(head("Status"), tvStatus, chart))
         root.addView(card(head("Test"), etLabel, etInterval, cbP2p, cbBle, cbBleFast, cbWake,
