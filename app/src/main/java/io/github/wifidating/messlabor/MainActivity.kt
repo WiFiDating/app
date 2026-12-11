@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         cbWake = Ui.check(this, "Wakelock halten (Vergleichsmessung, mehr Akku)", false)
 
         root.addView(text("WiFiDating Messlabor", 26f, true, Ui.TXT))
-        root.addView(text("Misst Akku, Wi-Fi Direct, BLE und Hintergrundbetrieb. Alles bleibt lokal auf diesem Handy. Die App sendet nichts ins Internet, Daten verlassen das Handy nur, wenn du sie selbst exportierst.", 14f, false, Ui.SUB).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 12)) })
+        root.addView(text("Misst Akku, Wi-Fi Direct, BLE und Hintergrundbetrieb. Alles bleibt lokal auf diesem Handy. Fremde Geräte werden nur als anonyme Kennung ohne Namen gespeichert. Die App sendet nichts ins Internet, Daten verlassen das Handy nur, wenn du sie selbst exportierst.", 14f, false, Ui.SUB).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 12)) })
 
         root.addView(card(head("Status"), tvStatus, chart))
         root.addView(card(head("Test"), etLabel, etInterval, cbP2p, cbBle, cbBleFast, cbWake,
@@ -139,7 +139,30 @@ class MainActivity : Activity() {
             cbBleFast.isChecked = prefs.getBoolean("fast", false); cbWake.isChecked = prefs.getBoolean("wake", false)
         }
         syncLock()
+        if (!prefs.getBoolean("einwilligung_v1", false)) showConsent()
         setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(root, ViewGroup.LayoutParams(-1, -2)) })
+    }
+
+    /** Einwilligung beim ersten Start: sagt klar, was gespeichert wird und was nicht. Ohne Zustimmung schließt sich die App. */
+    private fun showConsent() {
+        val t = "Was die App speichert (nur auf diesem Handy):\n" +
+            "• Akkustand, Strom, Temperatur, Bildschirm an oder aus, Energiesparmodus\n" +
+            "• Wi-Fi-Direct- und Bluetooth-Geräte in der Nähe, nur als anonyme Kennung und Gerätetyp, ohne Namen\n" +
+            "• Wie stabil das WLAN und das Netz sind (kein Name, keine Adresse)\n" +
+            "• Testname und Marker, die du selbst eintippst\n\n" +
+            "Was die App nicht tut:\n" +
+            "• Keinen Standort und kein GPS speichern\n" +
+            "• Keine Chats, Kontakte oder Nachrichten lesen\n" +
+            "• Nichts ins Internet senden. Die Datei verlässt dein Handy nur, wenn du sie selbst teilst.\n\n" +
+            "Hinweis Android 12 und älter: Android verlangt für Wi-Fi Direct die Standort-Berechtigung und einen eingeschalteten Ortungsdienst. Die App nutzt keinen Standort und speichert keinen.\n\n" +
+            "Fremde Geräte werden immer anonymisiert. Dafür gibt es keinen Schalter."
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Bevor du misst")
+            .setMessage(t)
+            .setCancelable(false)
+            .setPositiveButton("Einverstanden") { _, _ -> prefs.edit().putBoolean("einwilligung_v1", true).apply() }
+            .setNegativeButton("Nein, schließen") { _, _ -> finish() }
+            .show()
     }
 
     override fun onResume() { super.onResume(); ui.post(refresh) }
