@@ -35,6 +35,10 @@ class MainActivity : Activity() {
     private lateinit var cbBle: CheckBox
     private lateinit var cbWake: CheckBox
     private lateinit var cbBleFast: CheckBox
+    private lateinit var etChatEvery: EditText
+    private lateinit var etChatBytes: EditText
+    private lateinit var etChatMin: EditText
+    private lateinit var cbChatGo: CheckBox
     private val ui = Handler(Looper.getMainLooper())
 
     private val refresh = object : Runnable {
@@ -99,6 +103,28 @@ class MainActivity : Activity() {
             send(MeasureService.A_MARK) { putExtra("label", etMark.text.toString()) }; toast("Marker gesetzt")
         }, text("Verbinden öffnet Wi-Fi Direct zum ersten gefundenen Handy. Das andere Handy bestätigt. Danach: 10 Pings und 1 MB.", 14f, false, Ui.SUB).apply { setPadding(0, Ui.dp(this@MainActivity, 8), 0, 0) },
             btn("Mit erstem Peer verbinden und testen") { send(MeasureService.A_CONNECT) }))
+        etChatEvery = Ui.edit(this, "Takt in Sekunden (0 = Dauerstrom)", prefs.getString("cEvery", "10") ?: "10", true)
+        etChatBytes = Ui.edit(this, "Größe pro Nachricht in Byte (Chat ≈ 200)", prefs.getString("cBytes", "200") ?: "200", true)
+        etChatMin = Ui.edit(this, "Dauer in Minuten", prefs.getString("cMin", "10") ?: "10", true)
+        cbChatGo = Ui.check(this, "Ich will Fadenhalter sein (Group Owner)", prefs.getBoolean("cGo", false))
+        fun chatExtra(i: Intent) {
+            prefs.edit().putString("cEvery", etChatEvery.text.toString()).putString("cBytes", etChatBytes.text.toString())
+                .putString("cMin", etChatMin.text.toString()).putBoolean("cGo", cbChatGo.isChecked).apply()
+            i.putExtra("chat", true)
+            i.putExtra("chatEvery", etChatEvery.text.toString().toIntOrNull() ?: 10)
+            i.putExtra("chatBytes", etChatBytes.text.toString().toIntOrNull() ?: 200)
+            i.putExtra("chatMin", etChatMin.text.toString().toIntOrNull() ?: 10)
+            i.putExtra("chatGo", cbChatGo.isChecked)
+        }
+        root.addView(card(head("Chat-Last (zwei Handys)"),
+            text("Misst, was Plaudern per Wi-Fi Direct extra kostet. Auf beiden Handys die Messung starten, dann auf einem „Bereit sein“, auf dem anderen „Verbinden“ (das erste bestätigt). Takt und Größe sendet das Handy, das nicht Fadenhalter ist. Tipp: Marker setzen, wann du Ruhe, Chat oder Dauerstrom testest.", 14f, false, Ui.SUB).apply { setPadding(0, 0, 0, Ui.dp(this@MainActivity, 8)) },
+            etChatEvery, etChatBytes, etChatMin, cbChatGo,
+            btn("Bereit sein (anderes Handy verbindet)") {
+                if (!MeasureService.running) toast("Erst die Messung starten") else send(MeasureService.A_ARM) { chatExtra(this) }
+            },
+            btn("Verbinden und Chat-Last starten") {
+                if (!MeasureService.running) toast("Erst die Messung starten") else send(MeasureService.A_CONNECT) { chatExtra(this) }
+            }))
         root.addView(card(head("System"),
             btn("Akku-Optimierung öffnen") { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
             btn("App-Info (Akku, Berechtigungen)") { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }))
@@ -127,6 +153,7 @@ class MainActivity : Activity() {
             val min = (System.currentTimeMillis() - MeasureService.startedAt) / 60000
             sb.append("Dauer $min Min · Akku ${MeasureService.startBatt}% → jetzt\n")
             sb.append(MeasureService.status).append("\n")
+            if (MeasureService.chatInfo.isNotEmpty()) sb.append(MeasureService.chatInfo).append("\n")
             if (MeasureService.peakAt > 0) {
                 val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.GERMANY).format(java.util.Date(MeasureService.peakAt))
                 sb.append("Stromspitze: ${MeasureService.peakMa} mA um $t\n")

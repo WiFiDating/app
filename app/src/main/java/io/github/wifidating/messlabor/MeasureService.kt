@@ -61,6 +61,7 @@ class MeasureService : Service() {
         const val A_STOP = "stop"
         const val A_MARK = "mark"
         const val A_CONNECT = "connect"
+        const val A_ARM = "arm"
         val BLE_UUID: UUID = UUID.fromString("0000f00d-0000-1000-8000-00805f9b34fb")
         const val TCP_PORT = 8988
 
@@ -77,6 +78,8 @@ class MeasureService : Service() {
         @Volatile var peakMa = 0
         @Volatile var peakAt = 0L
         @Volatile var lastMarkAt = 0L
+        /** Chat-Last-Test: Anzeige im Status */
+        @Volatile var chatInfo = ""
         /** Parameter des laufenden Tests, damit die Oberfläche sie nach erneutem Öffnen anzeigen und sperren kann */
         @Volatile var pInterval = 10
         @Volatile var pP2p = true
@@ -103,6 +106,22 @@ class MeasureService : Service() {
 
     private var connectT0 = 0L
     @Volatile private var tcpBusy = false
+
+    /** Einstellung des Chat-Last-Tests (wird mit "Bereit sein" oder "Verbinden" gesetzt) */
+    @Volatile private var chatOn = false
+    @Volatile private var chatEveryMs = 10_000
+    @Volatile private var chatBytes = 200
+    @Volatile private var chatSec = 600
+    @Volatile private var chatGo = false
+    @Volatile private var chatAbort = false
+
+    private fun readChatCfg(i: Intent) {
+        chatOn = i.getBooleanExtra("chat", false)
+        chatEveryMs = i.getIntExtra("chatEvery", 10).coerceIn(0, 600) * 1000
+        chatBytes = i.getIntExtra("chatBytes", 200).coerceIn(16, 100_000)
+        chatSec = i.getIntExtra("chatMin", 10).coerceIn(1, 120) * 60
+        chatGo = i.getBooleanExtra("chatGo", false)
+    }
 
     private var netCb: ConnectivityManager.NetworkCallback? = null
 
@@ -158,7 +177,8 @@ class MeasureService : Service() {
                 Logger.log("mark") { put("label", l) }
                 lastMark = l; lastMarkAt = System.currentTimeMillis()
             }
-            A_CONNECT -> connectFirstPeer()
+            A_ARM -> { readChatCfg(intent); chatInfo = "Chat-Last bereit (${chatEveryMs / 1000}s, ${chatBytes}B, ${chatSec / 60}min), anderes Handy verbindet"; Logger.log("chat_arm") { put("every_ms", chatEveryMs); put("bytes", chatBytes); put("sec", chatSec) } }
+            A_CONNECT -> { readChatCfg(intent); connectFirstPeer() }
             else -> if (!running) stopSelf()
         }
         return START_NOT_STICKY
@@ -202,7 +222,7 @@ class MeasureService : Service() {
         }
         running = true
         startedAt = System.currentTimeMillis()
-        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0; hist.clear(); lastMark = ""; lastMarkAt = 0L; peakMa = 0; peakAt = 0L; bleStarted = false
+        ticks = 0; maxGapMs = 0; peers = 0; bleSeen = 0; hist.clear(); lastMark = ""; lastMarkAt = 0L; chatInfo = ""; peakMa = 0; peakAt = 0L; bleStarted = false
         startBatt = battLevel()
         lastUp = SystemClock.elapsedRealtime()
         lastSelf = ""
@@ -397,9 +417,10 @@ class MeasureService : Service() {
         val cfg = WifiP2pConfig().apply {
             deviceAddress = d.deviceAddress
             wps.setup = WpsInfo.PBC
+            if (chatOn) groupOwnerIntent = if (chatGo) 15 else 0
         }
         connectT0 = SystemClock.elapsedRealtime()
-        Logger.log("p2p_connect_try") { put("peer", d.deviceName); put("addr", d.deviceAddress) }
+        Logger.log("p2p_connect_try") { put("peer", d.deviceName); put("addr", d.deviceAddress); put("chat", chatOn); put("go_intent", if (!chatOn) -1 else if (chatGo) 15 else 0) }
         status = "verbinde mit ${d.deviceName} …"
         p.connect(c, cfg, object : WifiP2pManager.ActionListener {
             override fun onSuccess() { Logger.log("p2p_connect_req") { put("ok", true) } }
@@ -430,6 +451,8 @@ class MeasureService : Service() {
                         ss.accept().use { s ->
                             val inp = DataInputStream(s.getInputStream())
                             val out = s.getOutputStream()
+                            val mode = inp.read()
+                            if (mode == 'C'.code) { serveChat(s, inp, out); return@use }
                             repeat(10) { out.write(inp.read()); out.flush() }
                             val n = inp.readInt()
                             val buf = ByteArray(8192)
@@ -461,6 +484,8 @@ class MeasureService : Service() {
                     sock.use { s ->
                         val inp = DataInputStream(s.getInputStream())
                         val out = DataOutputStream(s.getOutputStream())
+                        if (chatOn) { out.write('C'.code); runChatClient(s, inp, out); return@use }
+                        out.write('T'.code)
                         val rtts = ArrayList<Double>()
                         repeat(10) {
                             val t = System.nanoTime()
@@ -495,6 +520,74 @@ class MeasureService : Service() {
                 h.post { leaveGroup() }
             }
         }.start()
+    }
+
+    /** Chat-Last, Client: schickt in festem Takt kleine Nachrichten, der Server schickt sie zurück (Last in beide Richtungen). */
+    private fun runChatClient(s: Socket, inp: DataInputStream, out: DataOutputStream) {
+        val every = chatEveryMs; val size = chatBytes; val total = chatSec
+        chatAbort = false
+        out.writeInt(every); out.writeInt(size); out.writeInt(total); out.flush()
+        s.soTimeout = maxOf(30_000, every * 3)
+        Logger.log("chat_start") { put("role", "client"); put("every_ms", every); put("bytes", size); put("sec", total) }
+        val payload = ByteArray(size) { (it * 7).toByte() }
+        val echo = ByteArray(size)
+        val t0 = SystemClock.elapsedRealtime()
+        var msgs = 0; var fails = 0; var sumRtt = 0.0; var maxRtt = 0.0; var winStart = t0; var winMsgs = 0
+        var next = t0
+        try {
+            while (running && !chatAbort && SystemClock.elapsedRealtime() - t0 < total * 1000L) {
+                val t = System.nanoTime()
+                out.writeInt(size); out.write(payload); out.flush()
+                inp.readFully(echo)
+                val rtt = (System.nanoTime() - t) / 1e6
+                msgs++; winMsgs++; sumRtt += rtt; if (rtt > maxRtt) maxRtt = rtt
+                val now = SystemClock.elapsedRealtime()
+                if (now - winStart >= 60_000) {
+                    val m = winMsgs; val a = sumRtt / maxOf(1, msgs)
+                    Logger.log("chat") { put("msgs_total", msgs); put("msgs_min", m); put("rtt_avg_ms", a); put("rtt_max_ms", maxRtt) }
+                    winStart = now; winMsgs = 0
+                }
+                chatInfo = "Chat-Last: $msgs Nachrichten, Ping ø %.0f ms, noch %d Min".format(sumRtt / msgs, maxOf(0, (total - (now - t0) / 1000) / 60))
+                if (every > 0) {
+                    next += every
+                    val wait = next - SystemClock.elapsedRealtime()
+                    if (wait > 0) Thread.sleep(wait) else next = SystemClock.elapsedRealtime()
+                }
+            }
+            out.writeInt(0); out.flush()
+        } catch (e: Exception) {
+            fails++
+            Logger.log("chat_err") { put("msg", e.toString()); put("msgs", msgs) }
+        }
+        Logger.log("chat_end") {
+            put("role", "client"); put("msgs", msgs); put("fails", fails)
+            put("rtt_avg_ms", if (msgs > 0) sumRtt / msgs else 0.0); put("rtt_max_ms", maxRtt)
+            put("dur_s", (SystemClock.elapsedRealtime() - t0) / 1000)
+        }
+        chatInfo = "Chat-Last fertig: $msgs Nachrichten, $fails Fehler"
+    }
+
+    /** Chat-Last, Server (Fadenhalter oder Gegenstelle): liest Nachrichten und schickt sie zurück. */
+    private fun serveChat(s: Socket, inp: DataInputStream, out: java.io.OutputStream) {
+        val every = inp.readInt(); val size = inp.readInt(); val total = inp.readInt()
+        s.soTimeout = maxOf(30_000, every * 3)
+        Logger.log("chat_start") { put("role", "server"); put("every_ms", every); put("bytes", size); put("sec", total) }
+        val t0 = SystemClock.elapsedRealtime()
+        var msgs = 0
+        try {
+            while (running) {
+                val n = inp.readInt()
+                if (n <= 0 || n > 200_000) break
+                val b = ByteArray(n); inp.readFully(b)
+                out.write(b); out.flush()
+                msgs++
+                chatInfo = "Chat-Last (Gegenstelle): $msgs Nachrichten"
+            }
+        } catch (e: Exception) {
+            Logger.log("chat_err") { put("msg", e.toString()); put("msgs", msgs) }
+        }
+        Logger.log("chat_end") { put("role", "server"); put("msgs", msgs); put("dur_s", (SystemClock.elapsedRealtime() - t0) / 1000) }
+        chatInfo = "Chat-Last fertig: $msgs Nachrichten"
     }
 
     private fun leaveGroup() {
@@ -567,6 +660,7 @@ class MeasureService : Service() {
     private fun stopAll() {
         if (running) {
             running = false
+            chatAbort = true
             h.removeCallbacks(tick)
             val dur = (System.currentTimeMillis() - startedAt) / 1000
             val end = battLevel()
