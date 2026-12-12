@@ -1,6 +1,5 @@
 package io.github.wifidating.huelle
 
-import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -29,7 +28,7 @@ import java.util.concurrent.Executors
  * so ordnet sie ein Radar-Gegenüber seinem Wi-Fi-Direct-Gerät zu. Verbinden: Einladung, der andere bestätigt im Android-Dialog.
  * Chat: eine TCP-Verbindung (Gruppenbesitzer = Server), Nachrichten als kurze JSON-Zeilen. Nichts verlässt das lokale Funknetz.
  */
-class Direkt(private val act: Activity) {
+class Direkt(private val act: Context) {
     companion object { const val PORT = 8988; const val DIENST = "_wifidating._tcp"; const val MAX_TEXT = 500 }
 
     private val p2p = act.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
@@ -38,6 +37,7 @@ class Direkt(private val act: Activity) {
     private val io = Executors.newSingleThreadExecutor()
     private val adressen = HashMap<String, String>()          // Kennung -> Wi-Fi-Direct-Adresse (bleibt im Gerät, nie nach außen)
     private val inbox = ArrayList<JSONObject>()
+    private val spiel = ArrayList<String>()
     @Volatile private var meineId = ""
     @Volatile private var aktiv = false
     @Volatile private var sock: Socket? = null
@@ -148,6 +148,7 @@ class Direkt(private val act: Activity) {
                     when (m.optString("t")) {
                         "hi" -> mit = m.optString("id")
                         "msg" -> synchronized(inbox) { inbox.add(JSONObject().put("von", mit).put("text", m.optString("text").take(MAX_TEXT)).put("ts", System.currentTimeMillis())) }
+                        "g" -> synchronized(spiel) { spiel.add(m.optString("d")); if (spiel.size > 600) spiel.removeAt(0) }
                         "bye" -> break
                     }
                 }
@@ -161,6 +162,14 @@ class Direkt(private val act: Activity) {
         io.execute { try { synchronized(o) { o.writeUTF(JSONObject().put("t", "msg").put("text", t).toString()); o.flush() } } catch (e: Exception) { ende("Senden fehlgeschlagen.") } }
         return true
     }
+
+    /** Faden-Spiel (und später mehr): rohe Nachrichten als Text, die Web-Seite versteht sie. */
+    fun sendeRoh(json: String): Boolean {
+        val o = out ?: return false
+        io.execute { try { synchronized(o) { o.writeUTF(JSONObject().put("t", "g").put("d", json).toString()); o.flush() } } catch (e: Exception) { ende("Senden fehlgeschlagen.") } }
+        return true
+    }
+    fun holeSpiel(): String { val a = JSONArray(); synchronized(spiel) { spiel.forEach { a.put(it) }; spiel.clear() }; return a.toString() }
 
     fun trennen() { io.execute { try { out?.let { synchronized(it) { it.writeUTF("{\"t\":\"bye\"}"); it.flush() } } } catch (e: Exception) { } ; ende("Getrennt.") } }
 

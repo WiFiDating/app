@@ -53,7 +53,7 @@ class MainActivity : Activity() {
     }
 
     inner class FunkBruecke {
-        @JavascriptInterface fun start() { runOnUiThread { if (!funk.start()) requestPermissions(funk.noetig(), 8) } }
+        @JavascriptInterface fun start() { runOnUiThread { if (!funk.start()) requestPermissions(funk.noetig() + (if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()), 8) } }
         @JavascriptInterface fun stop() { runOnUiThread { funk.stop() } }
         @JavascriptInterface fun peers(): String = funk.peersJson()
         @JavascriptInterface fun status(): String = funk.statusJson()
@@ -62,11 +62,13 @@ class MainActivity : Activity() {
         @JavascriptInterface fun senden(text: String): Boolean = funk.direkt.senden(text)
         @JavascriptInterface fun inbox(): String = funk.direkt.holeNachrichten()
         @JavascriptInterface fun trennen() { funk.direkt.trennen() }
+        @JavascriptInterface fun spielSenden(j: String): Boolean = funk.direkt.sendeRoh(j)
+        @JavascriptInterface fun spielInbox(): String = funk.direkt.holeSpiel()
     }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        funk = Funk(this)
+        funk = (application as HuelleApp).funk
         val d = resources.displayMetrics.density
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#11143a")) }
         web = WebView(this)
@@ -111,7 +113,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
-        if (rc == 8) { if (g.isNotEmpty() && g.all { it == PackageManager.PERMISSION_GRANTED }) funk.start() else { funk.gewollt = false; funk.zustand = "erlaubnis" }; return }
+        if (rc == 8) { if (!funk.start()) { funk.gewollt = false; funk.zustand = "erlaubnis" }; return }
         val r = camReq; camReq = null; if (r == null) return
         if (g.isNotEmpty() && g[0] == PackageManager.PERMISSION_GRANTED) r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny()
     }
@@ -175,9 +177,7 @@ class MainActivity : Activity() {
             }.setNegativeButton("Abbrechen", null).show()
     }
 
-    override fun onStop() { super.onStop(); funk.halt() }
-    override fun onStart() { super.onStart(); if (funk.gewollt) funk.start() }
-    override fun onDestroy() { funk.stop(); super.onDestroy() }
+    override fun onStart() { super.onStart(); if (funk.gewollt && funk.zustand != "laeuft") funk.start() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
