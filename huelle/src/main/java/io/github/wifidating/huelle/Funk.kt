@@ -62,7 +62,8 @@ class Funk(private val act: Activity) {
         val bt = act.getSystemService(BluetoothManager::class.java)?.adapter
         if (bt == null || !bt.isEnabled) { zustand = "bt_aus"; meldung = "Bluetooth ist aus."; return true }
         synchronized(peers) { peers.clear() }
-        rnd.nextBytes(token); rnd.nextBytes(salt)
+        if (token.all { it == 0.toByte() }) rnd.nextBytes(token)
+        rnd.nextBytes(salt)
         try {
             val adv = bt.bluetoothLeAdvertiser
             if (adv != null) {
@@ -96,7 +97,7 @@ class Funk(private val act: Activity) {
     }
 
     fun stop() {
-        gewollt = false; halt(); direkt.stop()
+        gewollt = false; halt(); direkt.stop(); token = ByteArray(4)
         zustand = "aus"
     }
 
