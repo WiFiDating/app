@@ -1,0 +1,44 @@
+name: Huelle APK
+
+# Baut die Vorab-Hülle (Debug-APK, nur für Testhandys).
+#  • Per Hand: "release" = ja legt ein GitHub-Release (Vorabversion) mit der APK an. Tag = vorab-<Nummer>.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release mit APK anlegen (ja/nein)"
+        default: "nein"
+  push:
+    branches: [main]
+    paths: ["huelle/**", "settings.gradle.kts", ".github/workflows/huelle.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: APK bauen
+        run: gradle :huelle:assembleDebug --no-daemon --stacktrace
+      - name: APK umbenennen
+        run: cp huelle/build/outputs/apk/debug/huelle-debug.apk WiFiDating-Vorab.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiFiDating-Vorab
+          path: WiFiDating-Vorab.apk
+      - name: Release anlegen
+        if: github.event.inputs.release == 'ja'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="vorab-${{ github.run_number }}"
+          gh release create "$TAG" WiFiDating-Vorab.apk --title "Vorab-Hülle Build ${{ github.run_number }}" --notes "Vorabversion (Testhülle). Lädt Funktionen als Paket von GitHub, nur nach Bestätigung." --prerelease

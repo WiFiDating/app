@@ -13,3 +13,9 @@ Als Nächstes: Messapp für Reichweite, Akku und Hintergrundbetrieb (Phase 2), d
 `app/` enthält die Mess-App "WiFiDating Messlabor". Sie protokolliert lokal (JSON-Zeilen, Export per Teilen):
 Akku, Systemzustand (Doze, Sparmodus, Standby-Bucket), Wi-Fi-Direct-Peers samt Gerätekennung, BLE-Signalstärke, Zeitlücken im Takt und auf Wunsch Verbindungszeit, Latenz und Durchsatz.
 Bauen: Actions → "Messlabor APK" (Artefakt oder Release).
+
+## Vorab-Hülle (PreRelease)
+
+`huelle/` ist eine kleine Android-Hülle ("WiFiDating Vorab"). Sie zeigt die Funktionen als Webdateien aus dem Ordner `paket/` im Repo `labor` (Kanal = Branch, Standard `main`).
+Regeln: Start immer mit dem zuletzt geladenen Paket (auch ohne Netz); Update nur nach Bestätigung; Prüfsummen je Datei; Seiten in der Hülle werden vom Netz abgeschnitten.
+Bauen: Actions → "Huelle APK" (Release = ja legt `vorab-<Nr>` an).
