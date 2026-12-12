@@ -36,7 +36,7 @@ jobs:
           name: WiFiDating-Vorab
           path: WiFiDating-Vorab.apk
       - name: Release anlegen
-        if: github.event.inputs.release == 'ja'
+        if: github.event.inputs.release == 'ja' || github.ref == 'refs/heads/huelle'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
