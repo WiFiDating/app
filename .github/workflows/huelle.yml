@@ -9,7 +9,7 @@ on:
         description: "Release mit APK anlegen (ja/nein)"
         default: "nein"
   push:
-    branches: [main]
+    branches: [main, huelle]
     paths: ["huelle/**", "settings.gradle.kts", ".github/workflows/huelle.yml"]
 
 permissions:
