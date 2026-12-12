@@ -57,6 +57,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun stop() { runOnUiThread { funk.stop() } }
         @JavascriptInterface fun peers(): String = funk.peersJson()
         @JavascriptInterface fun status(): String = funk.statusJson()
+        @JavascriptInterface fun verbinde(id: String) { runOnUiThread { funk.direkt.verbinde(id) } }
+        @JavascriptInterface fun chat(): String = funk.direkt.statusJson()
+        @JavascriptInterface fun senden(text: String): Boolean = funk.direkt.senden(text)
+        @JavascriptInterface fun inbox(): String = funk.direkt.holeNachrichten()
+        @JavascriptInterface fun trennen() { funk.direkt.trennen() }
     }
 
     override fun onCreate(b: Bundle?) {
