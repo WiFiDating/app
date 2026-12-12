@@ -1,7 +1,7 @@
 package io.github.wifidating.huelle
 
 import android.Manifest
-import android.app.Activity
+import android.content.Context
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
@@ -25,7 +25,7 @@ import java.util.UUID
  * Nach außen (Web) kommen nur: kurze anonyme ID, Signalstärke, Zeit. Nie Name, nie Gerätenummer.
  * Sendet auch Geräte mit der Messlabor-Kennung (f00d), damit man mit einem Handy testen kann.
  */
-class Funk(private val act: Activity) {
+class Funk(private val act: Context) {
     companion object {
         val UUID_APP: UUID = UUID.fromString("0000f00e-0000-1000-8000-00805f9b34fb")
         val UUID_LAB: UUID = UUID.fromString("0000f00d-0000-1000-8000-00805f9b34fb")
@@ -91,13 +91,14 @@ class Funk(private val act: Activity) {
             }
             zustand = "laeuft"
             direkt.start(hex(token))
+            FunkDienst.an(act)
         } catch (e: SecurityException) { zustand = "erlaubnis" }
         catch (e: Exception) { zustand = "fehler"; meldung = e.message ?: "Fehler" }
         return true
     }
 
     fun stop() {
-        gewollt = false; halt(); direkt.stop(); token = ByteArray(4)
+        gewollt = false; halt(); direkt.stop(); token = ByteArray(4); FunkDienst.aus(act)
         zustand = "aus"
     }
 
