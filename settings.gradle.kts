@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "WiFiDating-Messlabor"
 include(":app")
+include(":huelle")

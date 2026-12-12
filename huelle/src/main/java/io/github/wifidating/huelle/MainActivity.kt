@@ -1,0 +1,164 @@
+package io.github.wifidating.huelle
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+
+/**
+ * Hülle (PreRelease 0.0.1): zeigt die Funktionen aus dem Paket, das von GitHub geladen wurde.
+ * Regeln: Die Hülle startet immer mit dem zuletzt geladenen Paket (auch ohne Netz). Updates nur mit deiner Bestätigung.
+ * Seiten im Paket kommen nicht ins Netz: alles außer der eigenen Adresse wird blockiert.
+ */
+class MainActivity : Activity() {
+    private val HOSTNAME = "appassets.androidplatform.net"
+    private lateinit var web: WebView
+    private lateinit var info: TextView
+    private lateinit var btnUp: Button
+    private val prefs by lazy { getSharedPreferences("huelle", Context.MODE_PRIVATE) }
+    private val webDir by lazy { File(filesDir, "web") }
+    private var camReq: PermissionRequest? = null
+
+    private var kanal: String get() = prefs.getString("kanal", "main")!!; set(v) { prefs.edit().putString("kanal", v).apply() }
+    private var auto: Boolean get() = prefs.getBoolean("auto", true); set(v) { prefs.edit().putBoolean("auto", v).apply() }
+    private var paketVersion: String get() = prefs.getString("paket", "–")!!; set(v) { prefs.edit().putString("paket", v).apply() }
+    private var paketSig: String get() = prefs.getString("sig", "")!!; set(v) { prefs.edit().putString("sig", v).apply() }
+    private val huelleVersion: String get() = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
+
+    inner class Bruecke {
+        @JavascriptInterface fun info(): String = JSONObject().put("huelle", huelleVersion).put("paket", paketVersion).put("kanal", kanal).toString()
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val d = resources.displayMetrics.density
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#11143a")) }
+        web = WebView(this)
+        root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.parseColor("#0c0f2d")); setPadding((10 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (4 * d).toInt()) }
+        info = TextView(this).apply { setTextColor(Color.parseColor("#a8aedb")); textSize = 12f }
+        btnUp = Button(this).apply { text = "Update"; isAllCaps = false; setOnClickListener { suche(true) } }
+        val btnSet = Button(this).apply { text = "⚙"; isAllCaps = false; setOnClickListener { einstellungen() } }
+        bar.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(btnUp); bar.addView(btnSet)
+        root.addView(bar)
+        setContentView(root)
+        root.setOnApplyWindowInsetsListener { v, ins -> v.setPadding(ins.systemWindowInsetLeft, ins.systemWindowInsetTop, ins.systemWindowInsetRight, ins.systemWindowInsetBottom); ins }
+
+        baueWeb()
+        zeigeInfo()
+        web.loadUrl("https://$HOSTNAME/web/index.html")
+        if (!prefs.getBoolean("ok_v1", false)) einwilligung() else if (auto) suche(false)
+    }
+
+    private fun zeigeInfo() { info.text = "Vorabversion ${huelleVersion} · Paket $paketVersion · Kanal $kanal" }
+
+    private fun baueWeb() {
+        val loader = WebViewAssetLoader.Builder().setDomain(HOSTNAME).addPathHandler("/web/", Pfad(webDir, this)).build()
+        web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; mediaPlaybackRequiresUserGesture = false }
+        web.addJavascriptInterface(Bruecke(), "Huelle")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse =
+                loader.shouldInterceptRequest(r.url) ?: WebResourceResponse("text/plain", "utf-8", 404, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.host != HOSTNAME   // fremde Adressen: nicht öffnen
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(r: PermissionRequest) {
+                runOnUiThread {
+                    if (r.origin.host != HOSTNAME || !r.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { r.deny(); return@runOnUiThread }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                    else { camReq = r; requestPermissions(arrayOf(Manifest.permission.CAMERA), 7) }
+                }
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
+        val r = camReq; camReq = null; if (r == null) return
+        if (g.isNotEmpty() && g[0] == PackageManager.PERMISSION_GRANTED) r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny()
+    }
+
+    private fun einwilligung() {
+        AlertDialog.Builder(this).setTitle("Vorabversion").setCancelable(false)
+            .setMessage("Das ist eine Testhülle. Die Funktionen kommen als Dateien von GitHub (Adresse: $HOST_TXT) und laufen danach lokal.\n\n" +
+                "• Internet nutzt nur die Update-Suche. Gesendet wird nichts über dich: keine Kennung, kein Konto.\n" +
+                "• Neue Versionen werden nie ohne deine Bestätigung installiert.\n" +
+                "• Ohne Netz startet die App mit dem zuletzt geladenen Paket.\n" +
+                "• Die Seiten in der Hülle können selbst nichts ins Netz senden.\n\n" +
+                "Beim Start nach Updates suchen?")
+            .setPositiveButton("Ja, suchen") { _, _ -> prefs.edit().putBoolean("ok_v1", true).apply(); auto = true; suche(false) }
+            .setNegativeButton("Nur auf Knopfdruck") { _, _ -> prefs.edit().putBoolean("ok_v1", true).apply(); auto = false }
+            .show()
+    }
+    private val HOST_TXT = Updater.HOST
+
+    private fun suche(laut: Boolean) {
+        btnUp.isEnabled = false
+        Thread {
+            try {
+                val m = Updater.fetchManifest(kanal)
+                runOnUiThread {
+                    btnUp.isEnabled = true
+                    if (m.sig == paketSig && webDir.exists()) { if (laut) Toast.makeText(this, "Alles aktuell (${m.version})", Toast.LENGTH_SHORT).show() }
+                    else AlertDialog.Builder(this).setTitle("Neues Paket ${m.version}")
+                        .setMessage("Stand ${m.stand}\n${m.notiz}\n\n${m.files.size} Dateien, ${m.files.sumOf { it.n } / 1024} KB. Jetzt laden?")
+                        .setPositiveButton("Laden") { _, _ -> installiere(m) }.setNegativeButton("Später", null).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { btnUp.isEnabled = true; if (laut) Toast.makeText(this, "Update-Suche nicht möglich: ${e.message}", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun installiere(m: Updater.Manifest) {
+        btnUp.isEnabled = false; info.text = "Lade Paket …"
+        Thread {
+            try {
+                Updater.install(kanal, m, webDir, File(filesDir, "web.tmp"), File(filesDir, "web.old"))
+                paketVersion = m.version; paketSig = m.sig
+                runOnUiThread { btnUp.isEnabled = true; zeigeInfo(); web.loadUrl("https://$HOSTNAME/web/index.html"); Toast.makeText(this, "Paket ${m.version} geladen", Toast.LENGTH_SHORT).show() }
+            } catch (e: Exception) {
+                runOnUiThread { btnUp.isEnabled = true; zeigeInfo(); Toast.makeText(this, "Laden fehlgeschlagen: ${e.message}. Altes Paket bleibt.", Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun einstellungen() {
+        val d = resources.displayMetrics.density
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * d).toInt(), (10 * d).toInt(), (20 * d).toInt(), 0) }
+        val ed = EditText(this).apply { setText(kanal); hint = "Kanal (Branch im Labor-Repo), z. B. main"; setSingleLine() }
+        val cb = CheckBox(this).apply { text = "Beim Start nach Updates suchen"; isChecked = auto }
+        val tx = TextView(this).apply { textSize = 13f; text = "Kanal = Branch im Repo WiFiDating/labor. „main“ ist der Normalfall. Ein anderer Branch lädt Testversionen, ohne dass gemergt sein muss." }
+        box.addView(TextView(this).apply { text = "Kanal" }); box.addView(ed); box.addView(cb); box.addView(tx)
+        AlertDialog.Builder(this).setTitle("Einstellungen").setView(box)
+            .setPositiveButton("Speichern") { _, _ ->
+                val k = ed.text.toString().trim()
+                if (Updater.refOk(k)) { if (k != kanal) { kanal = k; paketSig = "" }; auto = cb.isChecked; zeigeInfo() } else Toast.makeText(this, "Kanal ungültig", Toast.LENGTH_LONG).show()
+            }.setNegativeButton("Abbrechen", null).show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
+}

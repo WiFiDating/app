@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- INTERNET: nur für die Update-Abfrage der Hülle (raw.githubusercontent.com). Die Seiten in der Hülle können nichts ins Netz senden, das blockiert die Hülle selbst. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- CAMERA: nur zum Scannen des QR-Codes beim Faden-Spiel, nur auf Nachfrage. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:label="WiFiDating Vorab"
+        android:theme="@style/AppTheme">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
