@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("huelle", Context.MODE_PRIVATE) }
     private val webDir by lazy { File(filesDir, "web") }
     private var camReq: PermissionRequest? = null
+    private lateinit var funk: Funk
 
     private var kanal: String get() = prefs.getString("kanal", "main")!!; set(v) { prefs.edit().putString("kanal", v).apply() }
     private var auto: Boolean get() = prefs.getBoolean("auto", true); set(v) { prefs.edit().putBoolean("auto", v).apply() }
@@ -51,8 +52,16 @@ class MainActivity : Activity() {
         @JavascriptInterface fun info(): String = JSONObject().put("huelle", huelleVersion).put("paket", paketVersion).put("kanal", kanal).toString()
     }
 
+    inner class FunkBruecke {
+        @JavascriptInterface fun start() { runOnUiThread { if (!funk.start()) requestPermissions(funk.noetig(), 8) } }
+        @JavascriptInterface fun stop() { runOnUiThread { funk.stop() } }
+        @JavascriptInterface fun peers(): String = funk.peersJson()
+        @JavascriptInterface fun status(): String = funk.statusJson()
+    }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        funk = Funk(this)
         val d = resources.displayMetrics.density
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#11143a")) }
         web = WebView(this)
@@ -79,6 +88,7 @@ class MainActivity : Activity() {
         val loader = WebViewAssetLoader.Builder().setDomain(HOSTNAME).addPathHandler("/web/", Pfad(webDir, this)).build()
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; mediaPlaybackRequiresUserGesture = false }
         web.addJavascriptInterface(Bruecke(), "Huelle")
+        web.addJavascriptInterface(FunkBruecke(), "Funk")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse =
                 loader.shouldInterceptRequest(r.url) ?: WebResourceResponse("text/plain", "utf-8", 404, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -96,6 +106,7 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
+        if (rc == 8) { if (g.isNotEmpty() && g.all { it == PackageManager.PERMISSION_GRANTED }) funk.start() else { funk.gewollt = false; funk.zustand = "erlaubnis" }; return }
         val r = camReq; camReq = null; if (r == null) return
         if (g.isNotEmpty() && g[0] == PackageManager.PERMISSION_GRANTED) r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny()
     }
@@ -158,6 +169,10 @@ class MainActivity : Activity() {
                 if (Updater.refOk(k)) { if (k != kanal) { kanal = k; paketSig = "" }; auto = cb.isChecked; zeigeInfo() } else Toast.makeText(this, "Kanal ungültig", Toast.LENGTH_LONG).show()
             }.setNegativeButton("Abbrechen", null).show()
     }
+
+    override fun onStop() { super.onStop(); funk.halt() }
+    override fun onStart() { super.onStart(); if (funk.gewollt) funk.start() }
+    override fun onDestroy() { funk.stop(); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
