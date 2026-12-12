@@ -34,6 +34,7 @@ class Funk(private val act: Activity) {
 
     private class P(val art: String) { val rssi = ArrayList<Int>(); var zuletzt = 0L; var erst = 0L; var n = 0 }
 
+    val direkt = Direkt(act)
     private val peers = HashMap<String, P>()
     private val rnd = SecureRandom()
     private var token = ByteArray(4)
@@ -44,9 +45,12 @@ class Funk(private val act: Activity) {
     @Volatile var meldung = ""
     @Volatile var gewollt = false
 
-    fun noetig(): Array<String> =
-        if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
-        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    fun noetig(): Array<String> {
+        val l = ArrayList<String>()
+        if (Build.VERSION.SDK_INT >= 31) { l.add(Manifest.permission.BLUETOOTH_SCAN); l.add(Manifest.permission.BLUETOOTH_ADVERTISE); l.add(Manifest.permission.BLUETOOTH_CONNECT) }
+        if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.NEARBY_WIFI_DEVICES) else l.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        return l.toTypedArray()
+    }
 
     private fun erlaubt() = noetig().all { act.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
@@ -58,7 +62,8 @@ class Funk(private val act: Activity) {
         val bt = act.getSystemService(BluetoothManager::class.java)?.adapter
         if (bt == null || !bt.isEnabled) { zustand = "bt_aus"; meldung = "Bluetooth ist aus."; return true }
         synchronized(peers) { peers.clear() }
-        rnd.nextBytes(token); rnd.nextBytes(salt)
+        if (token.all { it == 0.toByte() }) rnd.nextBytes(token)
+        rnd.nextBytes(salt)
         try {
             val adv = bt.bluetoothLeAdvertiser
             if (adv != null) {
@@ -85,13 +90,14 @@ class Funk(private val act: Activity) {
                 )
             }
             zustand = "laeuft"
+            direkt.start(hex(token))
         } catch (e: SecurityException) { zustand = "erlaubnis" }
         catch (e: Exception) { zustand = "fehler"; meldung = e.message ?: "Fehler" }
         return true
     }
 
     fun stop() {
-        gewollt = false; halt()
+        gewollt = false; halt(); direkt.stop(); token = ByteArray(4)
         zustand = "aus"
     }
 
@@ -129,7 +135,7 @@ class Funk(private val act: Activity) {
             peers.entries.removeAll { now - it.value.zuletzt > WEG_MS }
             for ((id, p) in peers.entries.sortedByDescending { it.value.rssi.average() }) {
                 val avg = p.rssi.average().toInt()
-                arr.put(JSONObject().put("id", id).put("art", p.art).put("rssi", avg).put("vorMs", now - p.zuletzt).put("seitMs", now - p.erst).put("n", p.n)
+                arr.put(JSONObject().put("id", id).put("art", p.art).put("rssi", avg).put("vorMs", now - p.zuletzt).put("seitMs", now - p.erst).put("n", p.n).put("funk", p.art == "app" && direkt.gefunden(id))
                     .put("nah", if (avg > -60) "nah" else if (avg > -78) "mittel" else "weit"))
             }
         }
