@@ -192,7 +192,7 @@ class MeasureService : Service() {
             android.app.PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, "mess")
-            .setContentTitle("WiFiDating Messlabor")
+            .setContentTitle("WiFilo Messlabor")
             .setContentText("Messung läuft: $label")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pi)
