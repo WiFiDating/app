@@ -29,7 +29,7 @@ class FunkDienst : Service() {
         val ende = PendingIntent.getService(this, 1, Intent(this, FunkDienst::class.java).putExtra("beenden", true), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, KANAL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("WiFiDating Vorab")
+            .setContentTitle("WiFilo Vorab")
             .setContentText("Radar und Chat laufen. Es geht nichts ins Internet.")
             .setContentIntent(offen).setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Beenden", ende).build())
