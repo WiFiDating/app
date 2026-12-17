@@ -1,6 +1,6 @@
 # WiFilo – App
 
-Native Android-App (Wi-Fi Direct, Handy zu Handy, lokal). Konzept und Plan: siehe Projekt-Daten (Workplan) und die Simulation unter `wifidating.github.io/labor/`.
+Native Android-App (Wi-Fi Direct, Handy zu Handy, lokal). Konzept und Plan: siehe Projekt-Daten (Workplan) und die Simulation unter `wifilo.github.io/labor/`.
 
 ## Stand
 

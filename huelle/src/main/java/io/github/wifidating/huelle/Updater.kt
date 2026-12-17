@@ -9,7 +9,7 @@ import java.security.MessageDigest
 /** Holt das Paket (Funktionen als Webdateien) von GitHub. Einzige Stelle der Hülle, die ins Netz geht. */
 object Updater {
     const val HOST = "raw.githubusercontent.com"
-    private const val BASE = "https://$HOST/WiFiDating/labor/"
+    private const val BASE = "https://$HOST/WiFilo/labor/"
     private const val MAX_TOTAL = 20L * 1024 * 1024
 
     class Datei(val p: String, val sha: String, val n: Long)
@@ -20,7 +20,7 @@ object Updater {
     private fun open(url: String): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 20000; c.useCaches = false
-        c.setRequestProperty("User-Agent", "WiFiDating-Huelle"); c.setRequestProperty("Cache-Control", "no-cache")
+        c.setRequestProperty("User-Agent", "WiFilo-Huelle"); c.setRequestProperty("Cache-Control", "no-cache")
         return c
     }
 
