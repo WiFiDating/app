@@ -168,7 +168,7 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * d).toInt(), (10 * d).toInt(), (20 * d).toInt(), 0) }
         val ed = EditText(this).apply { setText(kanal); hint = "Kanal (Branch im Labor-Repo), z. B. main"; setSingleLine() }
         val cb = CheckBox(this).apply { text = "Beim Start nach Updates suchen"; isChecked = auto }
-        val tx = TextView(this).apply { textSize = 13f; text = "Kanal = Branch im Repo WiFiDating/labor. „main“ ist der Normalfall. Ein anderer Branch lädt Testversionen, ohne dass gemergt sein muss." }
+        val tx = TextView(this).apply { textSize = 13f; text = "Kanal = Branch im Repo WiFilo/labor. „main“ ist der Normalfall. Ein anderer Branch lädt Testversionen, ohne dass gemergt sein muss." }
         box.addView(TextView(this).apply { text = "Kanal" }); box.addView(ed); box.addView(cb); box.addView(tx)
         AlertDialog.Builder(this).setTitle("Einstellungen").setView(box)
             .setPositiveButton("Speichern") { _, _ ->
