@@ -4,13 +4,16 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -40,6 +43,7 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("huelle", Context.MODE_PRIVATE) }
     private val webDir by lazy { File(filesDir, "web") }
     private var camReq: PermissionRequest? = null
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
     private lateinit var funk: Funk
 
     private var kanal: String get() = prefs.getString("kanal", "main")!!; set(v) { prefs.edit().putString("kanal", v).apply() }
@@ -109,7 +113,27 @@ class MainActivity : Activity() {
                     else { camReq = r; requestPermissions(arrayOf(Manifest.permission.CAMERA), 7) }
                 }
             }
+            override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(null); fileCallback = cb
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE)
+                    if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                }
+                return try { startActivityForResult(Intent.createChooser(intent, "Datei wählen"), 9); true }
+                catch (e: Exception) { fileCallback = null; false }
+            }
         }
+    }
+
+    override fun onActivityResult(rc: Int, result: Int, data: Intent?) {
+        super.onActivityResult(rc, result, data)
+        if (rc != 9) return
+        val cb = fileCallback ?: return; fileCallback = null
+        if (result != Activity.RESULT_OK || data == null) { cb.onReceiveValue(null); return }
+        val uris = mutableListOf<Uri>()
+        data.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris.add(cd.getItemAt(i).uri) }
+        if (uris.isEmpty()) data.data?.let { uris.add(it) }
+        cb.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
     }
 
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, g: IntArray) {
